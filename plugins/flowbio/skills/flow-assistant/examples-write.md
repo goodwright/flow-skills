@@ -81,11 +81,10 @@ liver".
 
 4. **The project.** "My project" needs a working token: without one the search
    sees public projects only, and a private project looks missing. Check it
-   first; on a 401 (exit 3) or `NO ID`, stop and tell the user how to
-   authenticate:
+   first; on a 401 (exit 3), stop and tell the user how to authenticate:
 
    ```bash
-   flow-cli api get /me --json | jq -r '.id // "NO ID"'
+   flow-cli api get /v2/me --json | jq -r '.id'
    ```
 
    `name` is a substring match, so pick the row whose name is exactly the
@@ -228,7 +227,7 @@ table.
 5. **The sample.** Pick the row whose name is exactly the user's:
 
    ```bash
-   flow-cli api get /samples/search --param name=liver_rep1 --param count=100 --json | jq -r '.samples[] | .id + " | " + .name'
+   flow-cli api get /v2/samples --param name=liver_rep1 --param page_size=100 --json | jq -r '.items[] | .id + " | " + .name'
    ```
 
 Now build the body from the schema (see the mapping in `endpoints/pipelines.md`).
@@ -279,7 +278,7 @@ apply to the sample's type and how the edit reports a refused value.
 1. **The sample.** More than one match? Ask the user which.
 
    ```bash
-   flow-cli api get /samples/search --param name=liver_rep1 --param count=100 --json | jq -r '.samples[] | .id + " | " + .name + " | " + .sample_type.identifier'
+   flow-cli api get /v2/samples --param name=liver_rep1 --param page_size=100 --json | jq -r '.items[] | .id + " | " + .name + " | " + (.sample_type // "-")'
    ```
 
 2. **The attribute.** List the attributes this sample's type can carry, using

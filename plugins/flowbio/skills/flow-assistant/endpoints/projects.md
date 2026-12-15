@@ -42,9 +42,9 @@ with authentication, also returns the caller's owned and shared projects.
   silently ignored — `?tissue=brain` returns the unfiltered project
   list with no error and no warning. To find projects whose samples
   carry a particular metadata value, use
-  `/samples/search?<metadata_id>=<value>` and read each matching
-  sample's `project_name`, or narrow by `?project=<name>` after
-  discovering the project name first.
+  `/v2/samples?<metadata_id>=<value>` and read each matching
+  sample's `project_id`, or narrow by `?project=<id>` after
+  discovering the project's id first.
 
 - **Response envelope:** `{"count": int, "page": int, "projects": [...]}`.
   Envelope `count` is the **total matching projects across all pages**,
@@ -95,8 +95,7 @@ once the id is known (or after discovering it by name via `/projects/search`).
 - **No samples list inline.** The response does **not** include
   the project's samples. To list them, use the sub-resource
   `GET /projects/<id>/samples` (below), or filter
-  `/samples/search?project=<project_name>` (substring match on project
-  name).
+  `/v2/samples?project=<id>` with the project's `id`.
 - **Cross-link to the list view.** `/projects/search` for discovery and
   counts; this endpoint for the description-and-papers detail.
 
@@ -116,7 +115,7 @@ to the parent project).
 |----------|------|---------|-----------|
 | `page`   | int  | `1`     | Paginator page. |
 | `count`  | int  | `10`    | Page size. Max 100; >100 → HTTP 400. |
-| `filter` | str  | (none)  | **Old-style free-text filter** (case-insensitive substring across sample name and a few other fields). Different from `/samples/search`'s field-scoped params — this endpoint kept the legacy `?filter` interface. Sort is fixed at `-created`. |
+| `filter` | str  | (none)  | **Old-style free-text filter** (case-insensitive substring across sample name and a few other fields). Different from `/v2/samples`' field-scoped params — this endpoint kept the legacy `?filter` interface. Sort is fixed at `-created`. |
 
 - **Response envelope:** `{"count": int, "page": int, "samples": [...]}`.
   Envelope `count` is the total samples in the project visible to the

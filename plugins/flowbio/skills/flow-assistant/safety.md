@@ -82,7 +82,7 @@ the token must never appear in the agent's transcript.
 In-scope endpoints (all `GET`):
 
 - `GET /pipelines/versions/<id>` — pipeline-version detail (run schema)
-- `GET /samples/search`
+- `GET /samples/search` — metadata values across samples (`full_metadata=true`)
 - `GET /samples/<id>` — single-sample detail (full metadata bag, inlined filesets)
 - `GET /samples/<id>/executions`
 - `GET /samples/<id>/data`
@@ -90,11 +90,13 @@ In-scope endpoints (all `GET`):
 - `GET /projects/<id>` — single-project detail (description, papers, owner)
 - `GET /projects/<id>/samples` — samples in a project
 - `GET /projects/<id>/executions` — executions in a project
-- `GET /me`
+- `GET /me` — the legacy record of the caller, for `can_run_pipelines` before a pipeline run
 - `GET /users/search`
 - `GET /v2/reference`, `GET /v2/reference/<topic>` — the API's own reference pages
 - every other `GET /v2/…` operation a reference topic documents, among them:
   - `GET /v2/data`, `GET /v2/data/<id>` — list, filter and count data files; one file's detail
+  - `GET /v2/samples` — find, filter and count samples
+  - `GET /v2/me` — who the caller is
   - `GET /v2/sample-types` — the sample types
   - `GET /v2/metadata-attributes` — the metadata attributes, which types they apply to, and their rules
   - `GET /v2/metadata-attributes/<identifier>/options` — the values one attribute takes

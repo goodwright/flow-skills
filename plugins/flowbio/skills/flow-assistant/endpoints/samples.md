@@ -1,17 +1,21 @@
-# Samples — search & detail
+# Samples — detail, and metadata across samples
 
 Covers:
 
-- `GET /samples/search` — list / filter
 - `GET /samples/<id>` — single-sample detail (full metadata bag, inlined raw filesets)
 - `GET /samples/<id>/executions` — executions a sample appears in
 - `GET /samples/<id>/data` — **every** data file related to the sample
+- `GET /samples/search?full_metadata=true` — metadata values collected across
+  many samples
 
-Related files:
+Related:
 
+- Finding, filtering and counting samples — by owner, type, organism, project,
+  name or metadata — is `GET /v2/samples`, described by `GET /v2/reference/samples`
+  (see "Finding out about the API" in `SKILL.md`). Its rows carry each sample's
+  `id`, which every endpoint below takes.
 - Metadata attributes, controlled-vocabulary options, sample types, and
-  editing a sample -> `GET /v2/reference/samples` (see "Finding out about the
-  API" in `SKILL.md`)
+  editing a sample -> `GET /v2/reference/samples`
 - Uploading samples / multiplexed reads / annotation templates ->
   `endpoints/samples-upload.md`
 
@@ -19,12 +23,12 @@ Related files:
 
 The two visibility rules across the sample resource family **differ**:
 
-- `/samples/search` and `/samples/<id>`: anonymous callers reach iff
-  `sample.private == False` **OR** `sample.project.private == False`.
+- `/v2/samples`, `/samples/search` and `/samples/<id>`: anonymous callers reach
+  iff `sample.private == False` **OR** `sample.project.private == False`.
   A private sample inside a public project IS reachable.
 - `/samples/<id>/executions` and `/samples/<id>/data`: anonymous callers
   reach iff `sample.private == False`. A private sample inside a public
-  project — listed by `/samples/search` — returns **404** here.
+  project — listed by `/v2/samples` — returns **404** here.
 
 With authentication, both rules broaden: detail and sub-resource calls
 return any sample / executions / data the caller has access to via
@@ -35,144 +39,89 @@ authenticated callers usually see both layers populated.
 Flag this if the user is surprised when the detail endpoint returns a
 record but the sub-resource 404s.
 
-## Sample-metadata pitfall — three-part rule, in this order
+## Sample metadata — where to read it
 
-1. **`/samples/search` returns an almost-empty `metadata` object by default.**
-   The list view only includes attributes flagged `in_table=True`, which on many
-   instances is none of them. An empty `metadata` from the list view does NOT
-   mean the sample has no metadata.
-2. **For metadata across *many* samples, add `full_metadata=true` to
-   `/samples/search`.** Each item's `metadata` then carries every attribute the
-   sample has, in the same shape as the detail endpoint. This is the only way to
-   read metadata in bulk — it is what you want for "how many distinct values of
-   X", "which samples have Y", or any cross-sample aggregation. Fetching
-   `/samples/<id>` once per sample instead is 100x the calls and will time out on
-   a real dataset.
+1. **`/v2/samples` rows carry no metadata.** They filter on it, but never show
+   it. To count the samples holding a value, filter `/v2/samples` (Shape A in
+   `SKILL.md`).
+2. **For the values themselves across *many* samples, use
+   `/samples/search?full_metadata=true`** (below). It is the only way to read
+   metadata in bulk — what you want for "how many distinct values of X", "which
+   values does X take", or learning a free-text attribute's values before
+   filtering on one. Fetching `/samples/<id>` once per sample instead is 100x the
+   calls and will time out on a real dataset.
 3. **For metadata on *one* named sample, prefer `GET /samples/<id>`.** The detail
    endpoint returns the full metadata bag with richer per-attribute fields
    (`attribute_description`, `is_list`, `url_pattern`).
 
-Whichever view you use, keep `.metadata` in your `jq` projection. The
-list-summary worked example intentionally drops it; reusing that projection on a
-metadata question makes you report "no metadata" even when the response contains
-some.
+Whichever view you use, keep `.metadata` in your `jq` projection.
 
-## `GET /samples/search`
+## `GET /samples/search` — metadata values across samples
 
-The audience-agnostic samples list. Returns public samples always; with
-authentication, also returns the caller's owned and shared samples.
+Use it only to collect metadata values across samples, with
+`full_metadata=true`; find and count samples with `/v2/samples`. It lists the
+same samples `/v2/samples` does to the same caller.
 
 - **Auth:** none required. Authenticated callers receive a broader
   result set automatically (no URL change).
-- **Visibility rule (anonymous):** `sample.private == False` OR its
-  project is `private == False`. A private sample inside a public
-  project **is** listed.
-- **Visibility rule (authenticated):** the union of public samples,
-  samples owned by the caller, samples in projects the caller can
-  access, and samples shared with the caller.
-- **Query params:**
+- **Query params** — the ones value collection needs:
 
-| Name           | Type | Default    | Behaviour |
-|----------------|------|------------|-----------|
-| `page`         | int  | `1`        | Paginator page. Non-integer → HTTP 400 naming the field. |
-| `count`        | int  | `10`       | Page size. Max 100; >100 → HTTP 400 (not silently clamped). |
-| `sort`          | str  | `-created` | Supported values: `-created` (newest first), `name`, `-name`. Use only these; another value may fail with an error. |
-| `owned`         | str  | (none)     | When set to `1`, `true`, or `yes`, restrict to samples owned by the authenticated caller. **Auth required AND must be verified first.** On this search endpoint a missing or invalid token is silently treated as anonymous (no 401), and `?owned=true` then silently filters to `owner=NULL` samples — returning a plausible but wrong number. `/me`, by contrast, returns 401 for a bad token, so gate on it: call `GET /me` first and require a successful response with a non-null `id` before trusting any `?owned=true` result. If `/me` returns 401 (exit 3), the caller is effectively anonymous — tell the user their token is missing or expired and how to authenticate. |
-| `name`          | str  | (none)     | Case-insensitive substring match on sample name only. |
-| `organism`      | str  | (none)     | Organism pk for exact match; or `true`/`yes`/`1` to filter to samples that have any organism; `false`/`no`/`0` to filter to samples with no organism. |
-| `sample_types`  | str  | (none)     | Comma-separated sample-type **identifiers**. Match if the sample's type identifier is in the list. |
-| `owner`         | str  | (none)     | Case-insensitive substring match on owner name, username, group-owner name, or group-owner slug. |
-| `project`       | str  | (none)     | Case-insensitive substring match on project name. |
-| `created_gt`    | int  | (none)     | Unix timestamp integer (e.g. `1746403200`); sample created on or after this value. Passing an ISO-8601 string → HTTP 400 naming the field. |
-| `created_lt`    | int  | (none)     | Unix timestamp integer (e.g. `1746403200`); sample created on or before this value. Passing an ISO-8601 string → HTTP 400 naming the field. |
-| `full_metadata` | str  | (none)     | When set to `1`, `true`, or `yes`, each item's `metadata` includes every attribute the sample has (richer shape, same as the detail endpoint), not just `in_table=True`. Off by default to keep list responses small. |
-| `<metadata_id>` | str  | (none)     | Any metadata attribute identifier returned by `GET /v2/metadata-attributes` on this instance. Legal identifiers are **per-instance** — admins curate their own — so always discover at runtime; do not assume a specific identifier exists. Matches metadata values via case-insensitive substring. `true`/`yes`/`1` filters to samples that have any value for the attribute; `false`/`no`/`0` excludes them. |
+| Name            | Type | Default    | Behaviour |
+|-----------------|------|------------|-----------|
+| `page`          | int  | `1`        | Paginator page. Non-integer → HTTP 400 naming the field. |
+| `count`         | int  | `10`       | Page size. Max 100; >100 → HTTP 400 (not silently clamped). |
+| `full_metadata` | str  | (none)     | When set to `1`, `true`, or `yes`, each item's `metadata` includes every attribute the sample has, in the detail endpoint's shape. **Without it `metadata` holds only the few attributes flagged for tables, often none**, and you will count zero. |
+| `sample_types`  | str  | (none)     | Comma-separated sample-type **identifiers** — note the plural, unlike `/v2/samples`' `sample_type`. |
+| `organism`      | str  | (none)     | Organism `id` for exact match. |
 
-- **No free-text `filter` parameter.** `/samples/search` does not accept
-  a single cross-field substring. To search "any field for the word X", the agent
-  must pick a specific field (usually `name`) or issue separate calls.
-  When a user gives a vague natural-language query ("the human
-  samples"), prefer `organism` over `name` — `organism` is exact, `name`
-  is a substring that often over-matches.
-
-- **Silent no-op on unknown filter params.** The API silently
-  ignores query params it doesn't recognise — including metadata
-  identifiers that don't exist on this instance. A request like
-  `?tissue=brain` on an instance with no `tissue` attribute returns
-  the **unfiltered** result set with no error and no warning.
-
-  **Detection:** call `GET /v2/metadata-attributes` first to confirm an
-  identifier exists on this instance before issuing a filter against
-  it. If you must skip the check, compare the result count to the
-  same query without your candidate filter — if they match, the
-  filter was ignored.
-
-- **Value discovery depends on the attribute kind.** `GET /v2/metadata-attributes`
-  lists the legal *identifiers*; to learn the *values* an attribute takes:
-  - **Controlled-vocabulary attributes (`has_options=true`)** — call
-    `GET /v2/metadata-attributes/<identifier>/options` (its reference is
-    `/v2/reference/samples`) for the legal value set, then filter `/samples/search?<identifier>=<value>` with an
-    exact option value. This is the precise path.
-  - **Free-text attributes (`has_options=false`)** — there are no options;
-    values may follow instance-specific conventions that substring search alone
-    cannot reliably target — e.g. `?source=brain` may miss samples whose
-    `source` is `"Temporal Cortex"` or `"Hippocampus"`. **Workaround:** fetch a
-    small sample of records via `/samples/search?count=10` and inspect their
-    `metadata.<id>.value` fields to learn the value vocabulary, *then* construct
-    a substring filter.
-
+- **Silent no-op on unknown params.** Unlike `/v2/samples`, this endpoint
+  ignores a param it does not recognise and returns the unfiltered set. Use
+  only the params above, spelled as they are.
 - **Response envelope:** `{"count": int, "page": int, "samples": [...]}`.
   Envelope `count` is the **total matching samples across all pages**,
-  not the page size. The word `count` therefore means "page size" in the
-  request and "total matches" in the response.
+  not the page size.
 - **Per-item fields:**
   - `id` (str — stringified pk)
   - `name` (str)
   - `created` (**int — Unix timestamp**, same shape as the detail endpoint)
-  - `can_delete` (bool — `false` for unauthenticated callers; may be
-    `true` for authenticated callers who own the sample)
+  - `can_delete` (bool — `false` for unauthenticated callers)
   - `organism` — `{"id": str, "name": str}` or `null`
   - `sample_type` — `{"identifier": str, "name": str}` or `null`
   - `metadata` — object keyed by attribute identifier; values are
-    `{attribute_name, value, annotation}`. **Only attributes flagged
-    `in_table=True` appear here.** An empty `metadata` object means
-    "no in-table-flagged metadata" — the sample may still have other
-    metadata in Flow that this endpoint does not expose. When answering
-    questions about a sample's metadata, phrase it as "the search
-    endpoint exposes these fields" rather than "the sample has no
-    metadata".
+    `{attribute_name, value, annotation}`. Every attribute the sample has with
+    `full_metadata=true`; otherwise only the few flagged for tables.
   - `project_name` (str|null)
   - `owner_name` (str|null — owner's display name, falling back to
-    group owner; `null` if the sample has neither)
+    group owner)
   - `is_paired` (bool — `true` if any of the sample's filesets contains
-    more than one read file, i.e. paired-end sequencing data)
+    more than one read file)
 
 ## `GET /samples/<id>`
 
 Single-sample detail. Use this when the user asks about a specific
-sample by id (or by name → list endpoint to discover the id, then this
-endpoint to read the full record). The response is a richer projection
-than `/samples/search`'s list item — most importantly, it carries the
-**full** metadata bag rather than the in-table-flagged subset.
+sample by id (or by name → `/v2/samples?name=` to discover the id, then this
+endpoint to read the full record). Unlike a `/v2/samples` row, it carries the
+**full** metadata bag.
 
 - **Auth:** public, no auth required.
 - **Visibility rule:** see "Visibility rules across the family" above —
-  same loose rule as `/samples/search`, **looser** than the
+  same loose rule as `/v2/samples`, **looser** than the
   `/executions` and `/data` sub-resources.
 - **Query params:** **none**.
 - **Response shape:** a **single object** (no envelope, no array).
 - **Top-level fields:**
   - `id` (str — stringified pk)
   - `created` (**int — Unix timestamp**, NOT ISO-8601). Same shape as
-    `/samples/search`'s `created` field.
+    `/samples/search`'s `created` field; `/v2/samples` gives ISO 8601.
   - `name` (str)
   - `private` (bool — `false` if a public parent project forces it
     public, otherwise the sample's own flag)
   - `can_edit` (bool — **always `false`** for anonymous callers; ignore)
   - `pubmed` (str — PubMed id, may be `""`)
   - `sample_type` (**str** — the sample type's `name`, or `""`).
-    Plain string here; on `/samples/search` the same field is the
-    object `{identifier, name}`. **Discrepancy.**
+    Plain string here; on `/v2/samples` the same field is the type's
+    `identifier`, and on `/samples/search` the object `{identifier, name}`.
+    **Discrepancy.**
   - `metadata` — object keyed by attribute identifier. **This is the
     full metadata bag — every attribute the sample has, not just
     `in_table=True`.** Each value is a richer shape than the list
@@ -187,8 +136,7 @@ than `/samples/search`'s list item — most importantly, it carries the
       "annotation": str | null
     }
     ```
-    Use this endpoint, not `/samples/search`, when the user asks
-    about a sample's metadata.
+    Use this endpoint when the user asks about one sample's metadata.
   - `organism` — `{id: str, name: str}` or `null`
   - `filesets` — array of `{id, created, data: [{id, filename, size}]}`,
     where each fileset's `data` is filtered to `is_removed=False`,
@@ -201,13 +149,13 @@ than `/samples/search`'s list item — most importantly, it carries the
   - `owner` — `{username, name, image}` or `null`
   - `group_owner` — `{slug, name}` or `null`
   - `project` — `{id, name}` or `null`
-- **Cross-link to the list view.** `/samples/search` finds samples by
+- **Cross-link to the list view.** `/v2/samples` finds samples by
   filter; this endpoint reads the full record for one. The two together
   cover discovery + drill-down.
 
 ## `GET /samples/<id>/executions`
 
-- **Auth:** public, but **stricter than `/samples/search`** — see
+- **Auth:** public, but **stricter than `/v2/samples`** — see
   "Visibility rules" above.
 - **Query params:**
 
