@@ -80,6 +80,8 @@ For "what samples do I own?":
 For "samples in the groups I belong to":
 
 1. `GET /v2/me` for your `username`.
-2. `GET /users/search?name=<username>`, and take the row whose `username`
-   equals yours exactly; its `groups[].slug` are your groups.
+2. `GET /users/search?name=<username>&count=100`, and take the row whose
+   `username` equals yours exactly; its `groups[].slug` are your groups. The
+   search matches part of a name, so others may come first: if your row is
+   not on the page, walk `page=2`, `3` and so on until it is.
 3. `GET /v2/samples?owner=<slug>` for each group.

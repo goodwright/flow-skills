@@ -59,8 +59,10 @@ Whichever view you use, keep `.metadata` in your `jq` projection.
 ## `GET /samples/search` — metadata values across samples
 
 Use it only to collect metadata values across samples, with
-`full_metadata=true`; find and count samples with `/v2/samples`. It lists the
-same samples `/v2/samples` does to the same caller.
+`full_metadata=true`; find and count samples with `/v2/samples`. With a valid
+token, or none, it lists the same samples `/v2/samples` does; an expired or
+invalid token is read here as no token, where `/v2/samples` refuses it with a
+`401`.
 
 - **Auth:** none required. Authenticated callers receive a broader
   result set automatically (no URL change).

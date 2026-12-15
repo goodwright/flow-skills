@@ -495,8 +495,9 @@ https://github.com/goodwright/flow-skills/blob/main/plugins/flowbio/README.md#ge
 
 For "my samples", read your username from `GET /v2/me` and pass it as
 `/v2/samples`' `owner`. `/v2/me` answers a missing, expired or invalid token
-with a `401` (exit `3`), as every `/v2/…` read does: give the authentication
-guidance above rather than counting anonymously.
+with a `401` (exit `3`): give the authentication guidance above rather than
+counting anonymously. Never skip it: with no token at all, `/v2/samples` still
+answers, with the public samples only.
 
 `owned=true` on `/executions/search` is unsafe to trust blindly: an expired
 token is treated as anonymous with no error, and the filter then silently
