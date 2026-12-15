@@ -87,7 +87,7 @@ For inspecting records, and for "how many **records** match" — the answer is t
 envelope's `count` field.
 
 ```bash
-${CLAUDE_SKILL_DIR}/scripts/flow-cli api get /samples/search --param sample_types=TYPE_IDENTIFIER --param "ATTRIBUTE_IDENTIFIER=VALUE" --param count=1 --json | jq -r '.count'
+${CLAUDE_SKILL_DIR}/scripts/flow-cli api get /v2/samples --param sample_type=TYPE_IDENTIFIER --param "ATTRIBUTE_IDENTIFIER=VALUE" --param page_size=1 --json | jq -r '.count'
 ```
 
 **A filtered count of `0` is never an answer — it is a bug report.** It means one
@@ -98,9 +98,11 @@ wording instead of discovering it. Assay names are the usual culprit: the user s
 offending filter, drop them one at a time and see which one restores a non-zero
 count.
 
-Any metadata attribute identifier from Step 4 works as a `--param` filter — that
-is how you count the records holding a particular value. Drop the params you don't
-need. **Filter server-side like this rather than fetching records and searching
+Any metadata attribute identifier from Step 4 works as a `--param` filter on
+`/v2/samples` — that is how you count the samples holding a particular value. It
+matches the whole value, ignoring case, so send a value as Flow holds it (Step
+4), never a fragment of one. Repeat a param to match any of several values. Drop
+the params you don't need. **Filter server-side like this rather than fetching records and searching
 their values yourself**: a value absent from page 1 is not a value absent from the
 data.
 
@@ -119,6 +121,11 @@ the answer either — it counts records, not distinct values.
 
 **B1. Find the real identifiers first** with the discovery command in Step 4;
 never guess them.
+
+`/v2/samples` rows carry no metadata, so collecting metadata values across
+samples still goes through `/samples/search` with `full_metadata=true`, as below.
+It names its parameters differently: `sample_types` for the type and `count` for
+the page size (`endpoints/samples.md`).
 
 **B2. Collect the field across every page and deduplicate.** This command
 paginates by itself — it asks for the record total, computes the page count, and
@@ -187,9 +194,10 @@ error on this API, so identify the shape before writing any `length` or `.count`
 | Path | Shape | Number of items is |
 |---|---|---|
 | `/samples/search`, `/projects/search`, `/executions/search`, `/users/search` | envelope `{count, page, <resource>: [...]}` | `.count` (total across all pages) |
+| `/v2/samples`, `/v2/data` and the other paged `/v2/…` lists | envelope `{items, count}` | `.count` (total across all pages) |
 | `/v2/sample-types`, `/v2/metadata-attributes`, `/v2/organisms`, `/v2/data-types` | flat bare array | `length` |
 | `/v2/pipelines` | bare array of **categories**, each holding `subcategories`, each holding `pipelines`, each holding `versions` | `[.[].subcategories[].pipelines[]] \| length` — `length` alone counts categories |
-| `/samples/<id>`, `/projects/<id>`, `/pipelines/versions/<id>`, `/executions/<id>`, `/me` | single object | not a list |
+| `/samples/<id>`, `/projects/<id>`, `/pipelines/versions/<id>`, `/executions/<id>`, `/v2/me`, `/me` | single object | not a list |
 
 For `/v2/…` paths, the reference states the shape (see "Finding out about the
 API"). For any other path not listed, read its file (Step 3) before counting. If
@@ -226,8 +234,10 @@ suspiciously small, check for containers first.
    is `count`: the default is **10**, so omitting it silently gives you ten
    records, and `count>100` returns HTTP 400. `/v2/…` endpoints name and cap it
    differently; their reference says how.
-4. Use the **exact** parameter name from the endpoint file — `sample_types`, not
-   `sample_type`. A misspelled parameter is silently ignored, not rejected.
+4. Use the **exact** parameter name from the endpoint file or reference —
+   `sample_type` on `/v2/samples`, `sample_types` on `/samples/search`. On the
+   endpoints in this skill's files a misspelled parameter is silently ignored,
+   not rejected; `/v2/samples` refuses it with a `422`.
 5. **Wrap every `jq` program in single quotes**: `jq -r '.[] | .name'`. Double
    quotes break the moment the program contains a string literal, and the shell
    error surfaces as empty output rather than as a failure.
@@ -259,11 +269,12 @@ error, and who each operation admits:
 | Topic | Covers |
 |---|---|
 | `/v2/reference/data` | listing data files, filtering them (owned, deleted, scheduled for deletion, size, type…), reading one file and its contents, and the data types |
-| `/v2/reference/samples` | the sample types and metadata attributes a sample can carry and the values they take, the rules for which attribute applies and is required, and editing a sample and its metadata |
+| `/v2/reference/samples` | finding and counting samples by owner, type, organism, project, name and metadata; the sample types and metadata attributes a sample can carry and the values they take, the rules for which attribute applies and is required, and editing a sample and its metadata |
 | `/v2/reference/projects` | creating a project and changing its name or description |
 | `/v2/reference/organisms` | the organisms a sample can come from, the `id` other operations take for one, and one organism's reference genomes |
 | `/v2/reference/sample-imports` | importing public samples by accession, and following an import to the samples it created |
 | `/v2/reference/pipelines` | the pipelines by category, each with the versions the caller can run, and which version is the default |
+| `/v2/reference/users` | who the caller is: their username, which finds their own records |
 
 Before calling an endpoint of a topic, read its page:
 
@@ -290,7 +301,8 @@ one matching file below before issuing the request.** Do not guess.
 
 | The question is about… | Read this file |
 |---|---|
-| Samples: find/filter/count samples, one sample's details, its executions, its data files (`/samples/search`, `/samples/<id>`, `/samples/<id>/executions`, `/samples/<id>/data`) | `endpoints/samples.md` |
+| Samples: find, filter or count them, by owner, type, organism, project, name or metadata (`/v2/samples`) | `GET /v2/reference/samples` — see "Finding out about the API" |
+| Samples: one sample's details, its executions, its data files, or metadata values collected across samples (`/samples/<id>`, `/samples/<id>/executions`, `/samples/<id>/data`, `/samples/search?full_metadata=true`) | `endpoints/samples.md` |
 | What sample types and metadata attributes exist, which apply to a type, and which values an attribute takes (`/v2/sample-types`, `/v2/metadata-attributes`, `/v2/metadata-attributes/<identifier>/options`) | `GET /v2/reference/samples` — see "Finding out about the API" |
 | Editing a sample: its name, type, organism, PubMed id or metadata (`PATCH /v2/samples/<id>`) | `GET /v2/reference/samples`, then "Changing records" |
 | Projects (`/projects/search`, `/projects/<id>`, `/projects/<id>/samples`, `/projects/<id>/executions`) | `endpoints/projects.md` |
@@ -302,7 +314,8 @@ one matching file below before issuing the request.** Do not guess.
 | A pipeline version's run schema, **or running a pipeline** (`/pipelines/versions/<id>`) | `endpoints/pipelines.md` |
 | Executions: search, or one execution's detail / polling a run (`/executions/search`, `/executions/<id>`) | `endpoints/executions.md` |
 | Organisms, and an organism's reference genomes (`/v2/organisms`, `/v2/organisms/<id>`) | `GET /v2/reference/organisms` — see "Finding out about the API" |
-| Who am I / find a user (`/me`, `/users/search`) | `endpoints/users.md` |
+| Who am I (`/v2/me`) | `GET /v2/reference/users` — see "Finding out about the API" |
+| Find another user (`/users/search`) | `endpoints/users.md` |
 | Downloading a file's bytes (`/downloads/<data_id>/<filename>`) | `endpoints/downloads.md` |
 | Uploading anything, or running a pipeline (machinery, confirmation gate) | `uploading.md`, `endpoints/samples-upload.md` |
 | Multi-step recipes for read questions | `examples.md` |
@@ -325,7 +338,7 @@ Run these verbatim; both lists are short, so read every row before choosing:
 (  ${CLAUDE_SKILL_DIR}/scripts/flow-cli api get /v2/sample-types --json | jq -r '.[] | "TYPE | " + .identifier + " | " + .name';  ${CLAUDE_SKILL_DIR}/scripts/flow-cli api get /v2/metadata-attributes --json | jq -r '.[] | "ATTR | " + .identifier + " | " + .name + " | " + .description'  )
 ```
 
-`TYPE` rows are sample types (`.identifier` is the `sample_types` value); `ATTR`
+`TYPE` rows are sample types (`.identifier` is the `sample_type` value); `ATTR`
 rows are metadata attributes. A term absent from `TYPE` is usually a *value* of one
 of the `ATTR` rows.
 
@@ -347,11 +360,11 @@ the user's wording against the `name` column, then use that row's `identifier`.
 | User says | Call this first | Then filter with |
 |---|---|---|
 | a pipeline by name | `/v2/pipelines` | the matched `id` |
-| an organism ("human") | `/v2/organisms` — match `name` or `latin_name` | `--param organism=<id>` — the `id`, never the user's word, which the search silently ignores |
-| a sample type ("CLIP", "RNA-Seq") | `/v2/sample-types` | `--param sample_types=<identifier>` |
+| an organism ("human") | `/v2/organisms` — match `name` or `latin_name` | `--param organism=<id>` — the `id`, never the user's word, which `/v2/samples` refuses |
+| a sample type ("CLIP", "RNA-Seq") | `/v2/sample-types` | `--param sample_type=<identifier>` |
 | a data type | `/v2/data-types` | the `data_type` filter on `/v2/data`, as `GET /v2/reference/data` describes it |
-| any other domain attribute (tissue, treatment, target…) | `/v2/metadata-attributes` — find the row whose `name` matches the user's wording, take its `identifier` | `--param "<identifier>=<value>"` |
-| the legal values of an attribute with `has_options` | `/v2/metadata-attributes/<identifier>/options` (paged; `--param value=<substring>` narrows) | `--param "<identifier>=<value>"` |
+| any other domain attribute (tissue, treatment, target…) | `/v2/metadata-attributes` — find the row whose `name` matches the user's wording, take its `identifier` | `--param "<identifier>=<value>"`, the whole value as Flow holds it |
+| the legal values of an attribute with `has_options` | `/v2/metadata-attributes/<identifier>/options` (paged; `--param value=<substring>` narrows) | `--param "<identifier>=<value>"`, with the option's `value` |
 
 **The values an attribute actually holds come from the records, never from a
 schema endpoint.** `/v2/metadata-attributes` tells you an attribute *exists* and
@@ -378,9 +391,16 @@ Three habits make this work:
   `jq 'select(.name == "…")'` on the word the user used: the instance's wording
   rarely matches it, an assay the user calls "X-Seq" may have identifier `X`, and
   a `select` that matches nothing looks identical to "this instance has none".
-- **Verify the filter was applied.** `/samples/search` silently ignores params it
-  does not recognise, returning the *unfiltered* set with no error. After adding
-  a filter, check that envelope `count` actually dropped. If it didn't, the
+- **A user's word is often not the value Flow holds.** A protein may be held
+  under its gene symbol rather than the name the user gives it, and an assay
+  under the instance's own spelling. For an attribute with options, read its
+  options and filter on the one the user means; a filter on the user's own word
+  counts `0`.
+- **Verify the filter was applied.** `/v2/samples` refuses a param it does not
+  know with a `422` (`unknown_metadata_attribute`) — fix the name from Step 4.
+  `/projects/search` and `/executions/search` silently ignore params they do
+  not recognise, returning the *unfiltered* set with no error: after adding a
+  filter there, check that envelope `count` actually dropped. If it didn't, the
   parameter name or the value was wrong — fix it before going on.
 
 Metadata identifiers and sample types differ per Flow instance — always discover
@@ -446,7 +466,7 @@ Two cases exit `0` but still need interpreting:
 | Result | Meaning | What to do |
 |---|---|---|
 | Empty list | Nothing visible to this caller matches | Not a failure. Say "no matches". If unauthenticated, mention that much of Flow is private. |
-| `count` unchanged after adding a filter | The filter was silently ignored (unknown identifier) | Confirm it via the relevant discovery endpoint (Step 4). |
+| `count` unchanged after adding a filter to `/projects/search` or `/executions/search` | The filter was silently ignored (unknown param) | Confirm it via the endpoint file or the relevant discovery endpoint (Step 4). |
 
 A missing CLI is not an API error — handle it with Step 0.
 
@@ -466,16 +486,21 @@ public catalogue is large and anonymous access is the normal case. Never ask
 the user for a token, and never make one a precondition for answering.
 
 If a read fails authentication, or the user's request implies they expect to be
-authenticated ("my samples", `owned=true`) but no token file exists, tell them how
+authenticated ("my samples", "my runs") but no token file exists, tell them how
 to authenticate rather than silently proceeding anonymously: create an API key in
 the Flow web app (Settings → Account Management → API Keys, purpose "AI Agent")
 and save it to `~/.config/flow/api-token`. Link them
 to the full steps, which also cover Windows and file permissions:
 https://github.com/goodwright/flow-skills/blob/main/plugins/flowbio/README.md#getting-a-flow-api-key-optional
 
-`owned=true` is the one filter unsafe to trust blindly: an expired token is
-treated as anonymous with no error, and the filter then silently matches
-`owner=NULL`. Call `/me` and confirm a non-null `id` first.
+For "my samples", read your username from `GET /v2/me` and pass it as
+`/v2/samples`' `owner`. `/v2/me` answers a missing, expired or invalid token
+with a `401` (exit `3`), as every `/v2/…` read does: give the authentication
+guidance above rather than counting anonymously.
+
+`owned=true` on `/executions/search` is unsafe to trust blindly: an expired
+token is treated as anonymous with no error, and the filter then silently
+matches `owner=NULL`. Call `/v2/me` first and go on only if it succeeds.
 
 The one `curl` call, an authenticated file download (`endpoints/downloads.md`),
 references the token only via `$(< ~/.config/flow/api-token)` inside a `-H`

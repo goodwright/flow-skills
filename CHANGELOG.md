@@ -6,6 +6,20 @@ follow [Semantic Versioning](https://semver.org/).
 The canonical version is `plugins/flowbio/.claude-plugin/plugin.json#version`.
 Bump it on every release.
 
+## [0.26.0] — 2026-12-16
+
+- **Samples are found and counted with `/v2/samples`.** Filters on owner,
+  sample type, organism, project, name and any metadata attribute are learned
+  from `/v2/reference/samples`. A metadata value now matches whole, ignoring
+  case, so "CLIP" no longer counts iCLIP samples. An unknown attribute, type or
+  organism is refused rather than silently ignored.
+- **"Who am I" uses `/v2/me`.** "My samples" filters `/v2/samples` by your
+  username, and a missing or expired token is a clear `401` instead of an
+  anonymous count. Running a pipeline still reads `/me` for
+  `can_run_pipelines`, and collecting metadata values across samples still
+  uses `/samples/search?full_metadata=true`.
+- Needs goodwright/flow-api's `GET /v2/samples` and `GET /v2/me`.
+
 ## [0.25.0] — 2026-12-16
 
 - **Pipelines, data types and file contents come from Flow's v2 API.** The

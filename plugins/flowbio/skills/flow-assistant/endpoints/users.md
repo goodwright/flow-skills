@@ -1,50 +1,30 @@
 # Users endpoints
 
-Two related endpoints for the user/identity surface: `/me` (the
-authenticated caller's record) and `/users/search` (search the user
-directory).
+Who the caller is comes from `GET /v2/me`, described by
+`GET /v2/reference/users` (see "Finding out about the API" in `SKILL.md`). It
+gives the caller's `id`, `username` and `name`, and answers a missing, expired
+or invalid token with **401** (`flow-cli api get` exit `3`) — the reliable "not
+authenticated" signal. Use it for "who am I", as the authentication check
+before a caller-scoped query, and for the username that finds the caller's
+own samples (`/v2/samples?owner=<username>`).
 
-## `GET /me`
+This file covers the rest of the user surface: `/users/search` (search the user
+directory), and the legacy `/me`, which the pipeline-run flow still reads.
 
-The authenticated caller's user record. Use this to answer who the
-caller is, and as the authentication check before any `owned=true` query.
+## `GET /me` — only for running a pipeline
 
-For ownership questions ("samples I own", "projects I own"), still use
-`/me` first as an auth gate: `/samples/search?owned=true` silently treats
-a missing or invalid token as anonymous and returns a misleading count (it
-does not 401), so confirm `/me` succeeds before trusting an `owned=true`
-result. `/me` is likewise needed when:
+The legacy record of the caller. It carries `can_run_pipelines`, which
+`/v2/me` does not, so the pipeline-run flow (`examples-write.md`) reads it to
+check the caller may run pipelines before asking them to confirm. For anything
+else, use `/v2/me`.
 
-- The intent involves group membership ("samples in groups I'm in") —
-  `/me` returns the caller's `memberships`.
-- You need the caller's pk to cross-reference across resources.
-- You want to check whether the caller is an admin (`is_admin`).
-
-- **Auth:** required. With a missing, expired, or invalid token, `/me`
-  returns **401** (`flow-cli api get` exit `3`) — unlike the search
-  endpoints, which accept a bad token as anonymous and return 200. So a
-  failed `/me` is the reliable "not authenticated" signal:
-  - success with a non-null `id` → genuinely authenticated.
-  - 401 / exit 3 → no valid token; treat as anonymous and tell the user
-    their token is missing, expired, or invalid (and how to authenticate,
-    "Authentication" in `SKILL.md`).
+- **Auth:** required. A missing, expired or invalid token is a **401**
+  (exit `3`).
 - **Query params:** none.
-- **Response shape:** a single object with:
-  - `id` (str — the caller's user pk, **stringified** integer; present on
-    a successful call. An unauthenticated caller gets a 401 instead of a
-    record — see the Auth note above)
+- **Response shape:** a single object. The fields the run flow reads:
+  - `id` (str — the caller's user pk, **stringified** integer)
   - `username` (str|null)
-  - `name` (str — display name)
-  - `image` (str | null — avatar URL)
-  - `is_admin` (bool)
   - `can_run_pipelines` (bool)
-  - `can_impersonate` (bool)
-  - `has_ssh_key` (bool)
-  - `impersonator` (object | null — set when the caller is being impersonated)
-  - `features` (object — feature flags, e.g. `{"impersonation": bool}`)
-  - `memberships` (array — group memberships the caller belongs to as a
-    member or admin; each entry: `{name, slug, is_admin}`)
-  - `notifications` (object — `{count, unread_count, notifications: [...]}`)
 
 ## `GET /users/search`
 
@@ -53,14 +33,14 @@ Search the user directory by name or username. Useful for:
 - Confirming a user exists or disambiguating between users with similar
   names.
 - Getting a user's canonical `username`, which can then be passed as a
-  precise substring to `/samples/search?owner=<username>` (the `owner`
+  precise substring to `/v2/samples?owner=<username>` (the `owner`
   filter matches across owner name, username, group name and group slug — using the exact
   username reduces false matches).
 - Inspecting a user's group memberships via the `groups` field in each
-  result row.
+  result row — including the caller's own, found by their username.
 
 Note: this endpoint does **not** expose a user `id`. The `owner` filter
-on `/samples/search` (and similar endpoints) is a substring match, not
+on `/v2/samples` (and similar endpoints) is a substring match, not
 a pk lookup — pass the `username` (or name substring) directly.
 
 - **Auth:** none required — the endpoint is public.
@@ -87,12 +67,19 @@ For "what samples does `<name>` own?":
 1. `GET /users/search?name=<name>` → pick the right user by `name`
    or `username` (check how many rows came back; refine the search if
    there are too many matches).
-2. Use the `username` to cross-reference. `/users/search` does not
-   expose `id`, and the samples `owner` filter matches text, not ids, so
-   use `/samples/search?owner=<username_or_name_substring>` directly
-   (it matches across owner name, username, group name and group slug).
+2. `GET /v2/samples?owner=<username>`. It matches part of a name, so it
+   may also match others whose name contains it; each row's `owner_name`
+   says whose a sample is.
 
 For "what samples do I own?":
 
-1. `GET /me`, and require a non-null `id` (see "Auth" above).
-2. Only then `GET /samples/search?owned=true`.
+1. `GET /v2/me`. A 401 means no valid token: give the authentication
+   guidance rather than counting anonymously.
+2. `GET /v2/samples?owner=<username>` with the `username` it printed.
+
+For "samples in the groups I belong to":
+
+1. `GET /v2/me` for your `username`.
+2. `GET /users/search?name=<username>`, and take the row whose `username`
+   equals yours exactly; its `groups[].slug` are your groups.
+3. `GET /v2/samples?owner=<slug>` for each group.

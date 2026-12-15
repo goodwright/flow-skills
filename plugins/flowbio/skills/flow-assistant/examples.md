@@ -20,8 +20,8 @@ Every recipe below works in two modes:
   including the caller's owned and shared resources.
 
 No flag changes between the two modes — the CLI reads the token file itself
-if it is there. For a caller-scoped recipe (e.g. `owned=true`), verify auth via
-`/me` first (Example 14); if there is no valid token, tell the user how to
+if it is there. For a caller-scoped recipe ("my samples", "my runs"), verify
+auth via `/v2/me` first (Example 14); if there is no valid token, tell the user how to
 authenticate ("Authentication" in SKILL.md) rather than silently reporting the
 misleading anonymous result.
 
@@ -56,11 +56,11 @@ tissue: those live in the sample type, the organism and the metadata, and are
 found by their identifiers (SKILL.md Step 4, and Examples 16 and 17).
 
 ```bash
-flow-cli api get /samples/search --param name=liver --param count=100 --json | jq -r '"total: " + (.count|tostring), (.samples[] | .id + " | " + .name + " | " + (.project_name // "-"))'
+flow-cli api get /v2/samples --param name=liver --param page_size=100 --json | jq -r '"total: " + (.count|tostring), (.items[] | .id + " | " + .name + " | " + .owner_name)'
 ```
 
-If the total is above 100, walk every page with the loop in SKILL.md Shape B
-before listing them all. For one sample's full record, see Example 9.
+If the total is above 100, walk `--param page=2`, `3` and so on before listing
+them all. For one sample's full record, see Example 9.
 
 ## Example 4: "List the projects I can see"
 
@@ -83,7 +83,7 @@ Say how many pages you walked and the total.
 Resolve the name to an id, then list that sample's executions.
 
 ```bash
-flow-cli api get /samples/search --param name=liver_rep1 --param count=100 --json | jq -r '.samples[] | .id + " | " + .name + " | " + (.project_name // "-")'
+flow-cli api get /v2/samples --param name=liver_rep1 --param page_size=100 --json | jq -r '.items[] | .id + " | " + .name + " | " + .owner_name'
 ```
 
 `name` is a substring match: if more than one row comes back, pick the exact
@@ -95,7 +95,7 @@ flow-cli api get /samples/SAMPLE_ID/executions --param count=100 --json | jq -r 
 
 If the second call reports a 404 (`status_code` 404 in the error envelope),
 the sample id is wrong OR the sample is private (a private sample inside a
-public project is listed by `/samples/search` but its sub-resources still 404
+public project is listed by `/v2/samples` but its sub-resources still 404
 for anonymous callers — flag this to the user).
 
 ## Example 6: "What files are in sample liver_rep1?"
@@ -219,14 +219,15 @@ For text content use Example 8; for the file bytes use Example 7.
 
 ## Example 12: "Find the executions I ran yesterday"
 
-`owned=true` needs a working token, so check it first:
+`owned=true` needs a working token, and `/executions/search` treats a bad one
+as anonymous without an error, so check it first:
 
 ```bash
-flow-cli api get /me --json | jq -r '.id // "NO ID"'
+flow-cli api get /v2/me --json | jq -r '.username'
 ```
 
-If that fails with a 401 (exit 3) or prints `NO ID`, stop and give the
-authentication guidance (Example 14). `created_gt` and `created_lt` take **Unix
+If that fails with a 401 (exit 3), stop and give the authentication guidance
+(Example 14). `created_gt` and `created_lt` take **Unix
 timestamp integers**, not dates, so work out the start of yesterday and of
 today. Each line works on Linux and macOS:
 
@@ -254,49 +255,46 @@ documented, regardless of HTTP verb or auth state.
 
 ## Example 14: "What samples do I own?"
 
-**Always verify authentication first via `/me`.** A missing or invalid token
-makes `/me` return **401** (`api get` exit 3) — but `/samples/search?owned=true`
-does NOT error: it silently treats you as anonymous and filters to
-`owner=NULL`, returning a plausible but wrong count. So gate the `owned=true`
-query on a successful `/me`:
+Find out who you are. A missing, expired or invalid token makes `/v2/me` return
+**401** (`api get` exit 3):
 
 ```bash
-flow-cli api get /me --json | jq -r '.id // "NO ID"'
+flow-cli api get /v2/me --json | jq -r '.username'
 ```
 
-If that fails with a 401 (exit 3) or prints `NO ID`, tell the user their token
-is missing, expired, or invalid, and how to authenticate ("Authentication" in
-SKILL.md) — don't fall through to a misleading `owned=true` query. Otherwise:
+If that fails with a 401, tell the user their token is missing, expired, or
+invalid, and how to authenticate ("Authentication" in SKILL.md) — an anonymous
+caller owns nothing. Otherwise put the username it printed in place of
+`USERNAME`:
 
 ```bash
-flow-cli api get /samples/search --param owned=true --param count=1 --json | jq -r '.count'
+flow-cli api get /v2/samples --param owner=USERNAME --param page_size=100 --json | jq -r '"total: " + (.count|tostring), (.items | group_by(.owner_name) | .[] | .[0].owner_name + ": " + (length|tostring))'
 ```
 
-To list them, walk every page with the loop in SKILL.md Shape B, adding
-`--param owned=true` to both calls.
+`owner` matches part of a name — the owner's name or username, or the owning
+group's name or slug — so it can also catch someone whose name contains yours.
+The tally of `owner_name` shows whose samples came back: if every row is yours
+(`name` from `/v2/me`), the total is the answer; otherwise say so and report
+your own. If the total is above 100, walk `--param page=2`, `3` and so on.
 
 If the question involves the user's groups ("samples in groups I belong to"),
-`/me` lists them:
-
-```bash
-flow-cli api get /me --json | jq -r '.memberships[] | .slug + " | " + .name'
-```
+see "Discovery pattern" in `endpoints/users.md`.
 
 ## Example 15: "What filters does this instance support?"
 
-Sample types and every metadata attribute are filters on `/samples/search`.
+Sample types and every metadata attribute are filters on `/v2/samples`.
 List them all with the discovery command in SKILL.md Step 4:
 
 ```bash
 (  flow-cli api get /v2/sample-types --json | jq -r '.[] | "TYPE | " + .identifier + " | " + .name';  flow-cli api get /v2/metadata-attributes --json | jq -r '.[] | "ATTR | " + .identifier + " | " + .name + " | " + .description'  )
 ```
 
-`TYPE` rows filter with `--param sample_types=<identifier>`, `ATTR` rows with
+`TYPE` rows filter with `--param sample_type=<identifier>`, `ATTR` rows with
 `--param <identifier>=<value>`. Report the identifiers and names. If the user then asks about a specific
 concept ("filter by tissue"), match their word against the `name` column and
 use that row's `identifier`. If no row matches, tell the user honestly — don't
-guess. The API does not reject unknown filter params, so this check is the only
-safeguard.
+guess. `/v2/samples` refuses an identifier it does not know with a `422`, so
+never send the user's word as one.
 
 ## Example 16: "Find human samples"
 
@@ -309,12 +307,12 @@ flow-cli api get /v2/organisms --json | jq -r '.[] | .id + " | " + .name + " | "
 ```
 
 ```bash
-flow-cli api get /samples/search --param organism=ORGANISM_ID --param count=1 --json | jq -r '.count'
+flow-cli api get /v2/samples --param organism=ORGANISM_ID --param page_size=1 --json | jq -r '.count'
 ```
 
 If no row matches the user's organism, say so and list the organisms the
-instance has. Never send `organism=human` or an empty `organism=`: the API
-ignores the filter and returns every sample.
+instance has. Never send `organism=human`: it is not an id, and the API refuses
+it.
 
 ## Example 17: "Find samples where the source is liver"
 
@@ -340,14 +338,13 @@ ignores the filter and returns every sample.
      sample with the loop in SKILL.md Shape B, with the attribute's identifier
      in the `jq` program (`.metadata.IDENTIFIER.value // empty`). A handful of
      records is not enough: a value absent from them is not absent from Flow.
-3. **Filter.** `--param "IDENTIFIER=VALUE"` matches a substring of the value:
+3. **Filter.** `--param "IDENTIFIER=VALUE"` matches the whole value, ignoring
+   case, so use a value exactly as step 2 printed it. Repeat the param to match
+   any of several values ("liver" and "Liver tissue"):
 
    ```bash
-   flow-cli api get /samples/search --param "IDENTIFIER=VALUE" --param count=1 --json | jq -r '.count'
+   flow-cli api get /v2/samples --param "IDENTIFIER=VALUE" --param page_size=1 --json | jq -r '.count'
    ```
-
-   Check that the count dropped from the unfiltered total: an identifier this
-   instance does not have is ignored, and the unfiltered count comes back.
 
 If the user's term matches none of the values (every page of them), say so and
 show them the values there are, rather than filtering on a near miss.
