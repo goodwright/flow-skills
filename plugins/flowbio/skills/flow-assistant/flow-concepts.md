@@ -85,7 +85,8 @@ hard-code identifiers; agents must discover at runtime.
 ## Where the details live
 
 - **Pipelines** are grouped into categories and subcategories; you run one
-  of a pipeline's versions. `endpoints/pipelines.md`.
+  of a pipeline's versions. `GET /v2/reference/pipelines`, and
+  `endpoints/pipelines.md` for running one.
 - **Samples**: their search, detail, executions and files, and who can see
   them. A sample's inline `filesets` are only its raw inputs, while
   `/samples/<id>/data` adds every pipeline output traced back to it.

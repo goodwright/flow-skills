@@ -1,56 +1,13 @@
 # Pipelines endpoint
 
-## `GET /pipelines`
+The pipelines, and each pipeline's versions, come from `GET /v2/pipelines`,
+described in `GET /v2/reference/pipelines` (see "Finding out about the API" in
+`SKILL.md`). It returns the whole category tree in one response, and lists
+each pipeline's runnable `versions` newest first; the first is the default.
+You run a *version*, not a pipeline.
 
-- **Auth:** public, no auth required.
-- **Query params:** **none** — no `page`, no `count`, no `filter`. Any query
-  param is silently ignored.
-- **Pagination:** **none**. The full catalog is returned in a single response
-  as a **bare JSON array** (not the `{count, page, ...}` envelope used by the
-  sample/project list endpoints).
-- **Response shape.** Top-level array of category objects. Tree:
-  - Category: `{name, description, subcategories: [...]}`
-  - Subcategory: `{name, description, pipelines: [...]}`
-  - Pipeline: `{id, name, description, execution_count, is_nfcore, prepares_genome}`
-    - `id` — string (stringified integer pk).
-    - `description` — taken from the most recent active version.
-    - `execution_count` — total runs ever for this pipeline.
-- **Per-pipeline version list is NOT exposed** on this endpoint. To get a
-  pipeline's versions (e.g. to run it), follow up with `GET /pipelines/<id>`
-  (below).
-- **Implicit visibility filter (not user-controllable).** For unauthenticated
-  callers, only pipelines with at least one active, non-private version
-  appear. Empty subcategories and categories are dropped.
-
-**With authentication:** the catalogue broadens to include pipelines
-the caller can see via project access, ownership, or sharing. The path
-is unchanged. This read goes through `flow-cli api get` (see `SKILL.md`
-Step 0), which attaches the caller's token automatically when the token
-file is present — broadening is automatic from there.
-
-## `GET /pipelines/<id>`
-
-Single-pipeline detail. Use this after `/pipelines` to discover a pipeline's
-**versions** — you run a *version*, not a pipeline (see "Running a pipeline"
-below).
-
-- **Auth:** public GET. Broadens with auth to include versions the caller can
-  see via ownership/sharing. Issued via `flow-cli api get`, which attaches the
-  token automatically when the token file is present.
-- **404 cases:** the pipeline id does not exist, **or** the pipeline has no
-  version readable to the caller (e.g. all versions private and the caller is
-  not an admin). Fall back to `/pipelines` discovery if you guessed the id.
-- **Query params:** none.
-- **Response shape:** a single object:
-  - `id` (str), `name` (str)
-  - `is_nfcore` (bool), `prepares_genome` (bool)
-  - `repo_url` (str), `repo_original_url` (str)
-  - `versions` — array of `{id, name, nextflow_versions}`, **most recent
-    first**. `nextflow_versions` is the list of Nextflow versions available on
-    this instance (see the default rule below).
-- **Default version.** When the user does not name a version, use
-  `versions[0]` — the most recent. (There is no separate "default" flag; the
-  most-recent active version is what the catalog description is drawn from.)
+This file covers what the reference does not yet: a version's run schema and
+running it.
 
 ## `GET /pipelines/versions/<id>`
 
@@ -95,16 +52,15 @@ via `flow-cli`, like every other call.
 
 ### The run flow (chain these calls)
 
-1. `GET /pipelines` → match the user's name to a pipeline `id`.
-2. `GET /pipelines/<id>` → choose the version `id` (the named one, else
-   `versions[0]`).
-3. `GET /pipelines/versions/<version_id>` → read `schema` and
+1. `GET /v2/pipelines` → match the user's name to a pipeline, and choose the
+   version `id` from its `versions`: the one the user named, else the first.
+2. `GET /pipelines/versions/<version_id>` → read `schema` and
    `nextflow_versions`.
-4. Resolve parameters from the schema (see mapping below), gathering values from
+3. Resolve parameters from the schema (see mapping below), gathering values from
    the user or from discovery; resolve any named samples/data/filesets to ids.
-5. **Confirm** (see the confirmation gate below).
-6. `POST /pipelines/versions/<version_id>/run` with the JSON body.
-7. Report the execution id, identifier, status, and the UI link. Poll only if
+4. **Confirm** (see the confirmation gate below).
+5. `POST /pipelines/versions/<version_id>/run` with the JSON body.
+6. Report the execution id, identifier, status, and the UI link. Poll only if
    the user asked (see "After submitting").
 
 ### Request body
@@ -190,6 +146,13 @@ them in `data_params`:
   file matching the param's `fileset_pattern` (else its `pattern`). Put the
   chosen ids in `data_params`. (The top-level `fileset` body field does **not**
   do this for you.)
+- **A reference genome** (such as GRCh38) is a fileset of an organism. List the
+  genomes a run by the user can take with `GET /v2/organisms/<organism_id>`
+  (see `GET /v2/reference/organisms`), match the user's genome to one by name,
+  and use its `id` as the fileset id; never guess one. No read this skill may
+  make lists a genome's files, so a `from_fileset` section's `data` params
+  cannot be filled from a genome: say so and stop rather than guessing file
+  ids.
 - **`from_execution` section:** read the chosen execution's outputs
   (`GET /executions/<id>`), match each data param's `execution_output.process` /
   `execution_output.pattern` against the process outputs, and put the resulting
@@ -213,7 +176,7 @@ user a summary and proceed **only on explicit confirmation**:
 - the Nextflow version,
 - the owner it will run as (the token's user).
 
-The read/discovery steps (steps 1–4) need no confirmation.
+The read/discovery steps (steps 1–3) need no confirmation.
 
 ### The call
 
@@ -224,7 +187,7 @@ Send the body as one line of JSON on stdin, inside single quotes, as
 printf '%s' '{"params":{},"data_params":{},"csv_params":{},"nextflow_version":"23.04.3"}' | flow-cli api post /pipelines/versions/VERSION_ID/run --body - --json
 ```
 
-Every value in that body is something you resolved in steps 1–4 — there are no
+Every value in that body is something you resolved in steps 1–3 — there are no
 constants. In particular `nextflow_version` is **your choice**: take it from the
 version's `nextflow_versions` (default `nextflow_versions[0]`) unless the user
 named a specific one. The `"23.04.3"` above is just an illustrative resolved
@@ -264,6 +227,6 @@ stderr.
 |---|---|---|
 | 400 (`5`) | Form validation — bad/missing param, unknown/unreadable data/sample/fileset id, an input file whose content was deleted (`Data <id> (<filename>) was deleted on <date>`), unknown Nextflow version | `message` maps each field to its errors, e.g. `{"nextflow_version": ["0.0.1 is not a valid Nextflow version"]}`. Report the field message verbatim; fix the offending value (e.g. re-resolve the id, pick another input file, pick a valid Nextflow version) and re-confirm before resubmitting. |
 | 403 (`1`) | `User cannot run pipelines` **or** `Token not authorised for this endpoint` | Report verbatim and stop (see "Capability & auth"). Do not retry. |
-| 404 (`4`) | Version id unknown, inactive, or private-to-non-admin | Re-resolve the version via `GET /pipelines/<id>`. |
+| 404 (`4`) | Version id unknown, inactive, or private-to-non-admin | Re-resolve the version from the pipeline's `versions` in `GET /v2/pipelines`. |
 
 Never report a started execution on a non-zero exit.

@@ -22,7 +22,7 @@ shape.
 If the user named a data type, find its identifier; skip this otherwise:
 
 ```bash
-flow-cli api get /data/types --json | jq -r '.[] | .identifier + " | " + .name'
+flow-cli api get /v2/data-types --json | jq -r '.[] | .identifier + " | " + .name'
 ```
 
 Check the file exists and that its name has no spaces (the server rejects
@@ -208,19 +208,15 @@ table.
    flow-cli api get /me --json | jq -r '(.id // "NO ID") + " | " + (.username // "") + " | can_run_pipelines: " + (.can_run_pipelines | tostring)'
    ```
 
-2. **The pipeline.** List every pipeline and pick the user's by reading the
-   names:
+2. **The pipeline.** List every pipeline with its versions, newest first, and
+   pick the user's by reading the names:
 
    ```bash
-   flow-cli api get /pipelines --json | jq -r '.[].subcategories[].pipelines[] | .id + " | " + .name'
+   flow-cli api get /v2/pipelines --json | jq -r '.[].subcategories[].pipelines[] | .name as $pipeline | .versions[] | $pipeline + " | " + .id + " | " + .name'
    ```
 
-3. **The version.** The user named none, so take the first row, the most
-   recent:
-
-   ```bash
-   flow-cli api get /pipelines/PIPELINE_ID --json | jq -r '.versions[] | .id + " | " + .name'
-   ```
+3. **The version.** The user named none, so take the pipeline's first row, the
+   most recent.
 
 4. **What the version takes.** Its Nextflow versions, and each input section
    with its parameters:
