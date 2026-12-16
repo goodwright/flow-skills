@@ -118,6 +118,14 @@ paired-end handling). Each row is `{sample?, fileset?, values: {col: val}}`:
   (constrain to `sample_types` if set).
 - If `takes_filesets: true`, give one row per fileset: `{fileset: <fileset_id>,
   values: {}}` (constrain by `fileset_category` / `fileset_size`).
+- **A reference genome** (such as GRCh38) is one of these filesets. List the
+  genomes a run by the user can take with `GET /v2/organisms/<organism_id>`
+  (see `GET /v2/reference/organisms`) and match the user's genome by name;
+  never guess an id. The genome's `id` goes in a `takes_filesets` row's
+  `fileset`, or in the body's top-level `fileset`. Neither fills `data`
+  params: unless the reference documents a read that lists a genome's files,
+  ask the user for any **required** genome file that a `data` param needs,
+  and never submit with one guessed or left out.
 - **You usually only need the sample/fileset id.** This is genuinely
   server-side, and is **not** the same as the section-level `from_fileset` /
   `from_execution` autofill below (which is UI-only). When the run actually
@@ -146,13 +154,6 @@ them in `data_params`:
   file matching the param's `fileset_pattern` (else its `pattern`). Put the
   chosen ids in `data_params`. (The top-level `fileset` body field does **not**
   do this for you.)
-- **A reference genome** (such as GRCh38) is a fileset of an organism. List the
-  genomes a run by the user can take with `GET /v2/organisms/<organism_id>`
-  (see `GET /v2/reference/organisms`), match the user's genome to one by name,
-  and use its `id` as the fileset id; never guess one. No read this skill may
-  make lists a genome's files, so a `from_fileset` section's `data` params
-  cannot be filled from a genome: say so and stop rather than guessing file
-  ids.
 - **`from_execution` section:** read the chosen execution's outputs
   (`GET /executions/<id>`), match each data param's `execution_output.process` /
   `execution_output.pattern` against the process outputs, and put the resulting
