@@ -42,10 +42,10 @@ Report a grouped summary by category with pipeline names.
 pick the user's by reading the names:
 
 ```bash
-flow-cli api get /v2/pipelines --json | jq -r '.[].subcategories[].pipelines[] | .name + " | " + ([.versions[].name] | join(", "))'
+flow-cli api get /v2/pipelines --json | jq -r '.[].subcategories[].pipelines[] | .name as $pipeline | .versions[] | $pipeline + " | " + .id + " | " + .name'
 ```
 
-The first version listed for the pipeline is the latest. Report its name, and
+The pipeline's first row is its latest version. Report its name, and
 its id if the user wants to run it.
 
 ## Example 3: "Find samples whose name contains 'liver'"

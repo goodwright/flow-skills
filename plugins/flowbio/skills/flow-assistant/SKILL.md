@@ -261,7 +261,7 @@ error, and who each operation admits:
 | `/v2/reference/data` | listing data files, filtering them (owned, deleted, scheduled for deletion, size, type…), reading one file and its contents, and the data types |
 | `/v2/reference/samples` | the sample types and metadata attributes a sample can carry and the values they take, the rules for which attribute applies and is required, and editing a sample and its metadata |
 | `/v2/reference/projects` | creating a project and changing its name or description |
-| `/v2/reference/organisms` | the organisms a sample can come from, and the `id` other operations take for one |
+| `/v2/reference/organisms` | the organisms a sample can come from, the `id` other operations take for one, and one organism's reference genomes |
 | `/v2/reference/sample-imports` | importing public samples by accession, and following an import to the samples it created |
 | `/v2/reference/pipelines` | the pipelines by category, each with the versions the caller can run, and which version is the default |
 
