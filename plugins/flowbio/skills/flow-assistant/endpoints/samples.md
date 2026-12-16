@@ -286,7 +286,7 @@ inputs.
   - `can_delete` (bool — **always `false`** for anonymous callers; ignore)
 - **Chaining.** Each `id` from this endpoint can be passed straight to:
   - `GET /v2/data/<id>` for the full data record (see `GET /v2/reference/data`),
-  - `GET /data/<id>/contents` for a text preview (see `endpoints/data.md`),
+  - `GET /v2/data/<id>/contents` for its text (see `GET /v2/reference/data`),
   - `GET /downloads/<id>/<filename>` for the file bytes (see `endpoints/downloads.md`).
 
 ## Raw input files vs sample-related data — the trap

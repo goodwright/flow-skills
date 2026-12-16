@@ -30,31 +30,23 @@ misleading anonymous result.
 The catalog is unpaginated, so a single GET is enough.
 
 ```bash
-flow-cli api get /pipelines --json | jq -r '.[] | .name as $category | .subcategories[].pipelines[] | $category + " | " + .name'
+flow-cli api get /v2/pipelines --json | jq -r '.[] | .name as $category | .subcategories[].pipelines[] | $category + " | " + .name'
 ```
 
 Report a grouped summary by category with pipeline names.
 
 ## Example 2: "What's the latest version of the rna-seq pipeline?"
 
-You run a *version*, not a pipeline, and `/pipelines` lists pipelines only.
-Find the pipeline's id there, then read its versions from `GET /pipelines/<id>`
-(see `endpoints/pipelines.md`).
-
-List every pipeline and pick the user's by reading the names:
+`GET /v2/pipelines` lists each pipeline with its versions, newest first (see
+`GET /v2/reference/pipelines`). List every pipeline with its versions, and
+pick the user's by reading the names:
 
 ```bash
-flow-cli api get /pipelines --json | jq -r '.[].subcategories[].pipelines[] | .id + " | " + .name'
+flow-cli api get /v2/pipelines --json | jq -r '.[].subcategories[].pipelines[] | .name + " | " + ([.versions[].name] | join(", "))'
 ```
 
-Then list its versions, most recent first:
-
-```bash
-flow-cli api get /pipelines/PIPELINE_ID --json | jq -r '.versions[] | .id + " | " + .name'
-```
-
-The first row is the latest version. Report its name, and its id if the user
-wants to run it.
+The first version listed for the pipeline is the latest. Report its name, and
+its id if the user wants to run it.
 
 ## Example 3: "Find samples whose name contains 'liver'"
 
@@ -161,15 +153,14 @@ Notes:
 ## Example 8: "Show me the first chunk of a text file"
 
 ```bash
-flow-cli api get /data/DATA_ID/contents --json | jq -r '.contents[:2000], "has_more: " + (.has_more|tostring)'
+flow-cli api get /v2/data/DATA_ID/contents --json | jq -r '.contents[:2000], "has_more: " + (.has_more|tostring), "position: " + (.position|tostring)'
 ```
 
-The endpoint returns up to 10 KB per call. To read the next chunk, pass
-`--param position=1` (chunk **index**, not byte offset); then `--param
-position=2`, and so on, until `has_more` is `false`. If the read fails with a
-`status_code` 400 and message `Data is binary` or `Data is directory`, fall
+To read on, pass the `position` the response gave as the next read's
+`--param position=…`, until `has_more` is `false`; `GET /v2/reference/data`
+describes the read. A file that is not text is refused as `not_text`: fall
 back to the download endpoint (Example 7). For full-file content, the download
-endpoint is faster than chunking through `/contents`.
+endpoint is faster than reading chunk by chunk.
 
 ## Example 9: "Tell me about sample liver_rep1"
 

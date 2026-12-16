@@ -187,9 +187,9 @@ error on this API, so identify the shape before writing any `length` or `.count`
 | Path | Shape | Number of items is |
 |---|---|---|
 | `/samples/search`, `/projects/search`, `/executions/search`, `/users/search` | envelope `{count, page, <resource>: [...]}` | `.count` (total across all pages) |
-| `/v2/sample-types`, `/v2/metadata-attributes`, `/v2/organisms`, `/data/types` | flat bare array | `length` |
-| `/pipelines` | bare array of **categories**, each holding `subcategories`, each holding `pipelines` | `[.[].subcategories[].pipelines[]] \| length` — `length` alone counts categories |
-| `/samples/<id>`, `/projects/<id>`, `/pipelines/<id>`, `/pipelines/versions/<id>`, `/executions/<id>`, `/me` | single object | not a list |
+| `/v2/sample-types`, `/v2/metadata-attributes`, `/v2/organisms`, `/v2/data-types` | flat bare array | `length` |
+| `/v2/pipelines` | bare array of **categories**, each holding `subcategories`, each holding `pipelines`, each holding `versions` | `[.[].subcategories[].pipelines[]] \| length` — `length` alone counts categories |
+| `/samples/<id>`, `/projects/<id>`, `/pipelines/versions/<id>`, `/executions/<id>`, `/me` | single object | not a list |
 
 For `/v2/…` paths, the reference states the shape (see "Finding out about the
 API"). For any other path not listed, read its file (Step 3) before counting. If
@@ -258,11 +258,12 @@ error, and who each operation admits:
 
 | Topic | Covers |
 |---|---|
-| `/v2/reference/data` | listing data files, filtering them (owned, deleted, scheduled for deletion, size, type…), reading one file |
+| `/v2/reference/data` | listing data files, filtering them (owned, deleted, scheduled for deletion, size, type…), reading one file and its contents, and the data types |
 | `/v2/reference/samples` | the sample types and metadata attributes a sample can carry and the values they take, the rules for which attribute applies and is required, and editing a sample and its metadata |
 | `/v2/reference/projects` | creating a project and changing its name or description |
 | `/v2/reference/organisms` | the organisms a sample can come from, and the `id` other operations take for one |
 | `/v2/reference/sample-imports` | importing public samples by accession, and following an import to the samples it created |
+| `/v2/reference/pipelines` | the pipelines by category, each with the versions the caller can run, and which version is the default |
 
 Before calling an endpoint of a topic, read its page:
 
@@ -295,11 +296,12 @@ one matching file below before issuing the request.** Do not guess.
 | Projects (`/projects/search`, `/projects/<id>`, `/projects/<id>/samples`, `/projects/<id>/executions`) | `endpoints/projects.md` |
 | Creating a project, or changing its name or description (`POST /v2/projects`, `PATCH /v2/projects/<id>`) | `GET /v2/reference/projects`, then "Changing records" |
 | Importing public samples by accession, and following an import (`POST /v2/sample-imports`, `GET /v2/sample-imports`, `GET /v2/sample-imports/<job_id>`) | `GET /v2/reference/sample-imports`, then "Changing records" |
-| Data files: list, search or count them, which are deleted or scheduled for deletion, one file's details (`/v2/data`, `/v2/data/<id>`) | `GET /v2/reference/data` — see "Finding out about the API" |
-| Data files: contents preview, data types, uploading (`/data/<id>/contents`, `/data/types`) | `endpoints/data.md` |
-| Pipelines, their versions, a version's run schema, **or running a pipeline** | `endpoints/pipelines.md` |
+| Data files: list, search or count them, which are deleted or scheduled for deletion, one file's details, its contents, the data types (`/v2/data`, `/v2/data/<id>`, `/v2/data/<id>/contents`, `/v2/data-types`) | `GET /v2/reference/data` — see "Finding out about the API" |
+| Uploading a data file (`/upload`) | `endpoints/data.md` |
+| Pipelines and their versions (`/v2/pipelines`) | `GET /v2/reference/pipelines` — see "Finding out about the API" |
+| A pipeline version's run schema, **or running a pipeline** (`/pipelines/versions/<id>`) | `endpoints/pipelines.md` |
 | Executions: search, or one execution's detail / polling a run (`/executions/search`, `/executions/<id>`) | `endpoints/executions.md` |
-| Organisms (`/v2/organisms`, `/v2/organisms/<id>`) | `GET /v2/reference/organisms` — see "Finding out about the API" |
+| Organisms, and an organism's reference genomes (`/v2/organisms`, `/v2/organisms/<id>`) | `GET /v2/reference/organisms` — see "Finding out about the API" |
 | Who am I / find a user (`/me`, `/users/search`) | `endpoints/users.md` |
 | Downloading a file's bytes (`/downloads/<data_id>/<filename>`) | `endpoints/downloads.md` |
 | Uploading anything, or running a pipeline (machinery, confirmation gate) | `uploading.md`, `endpoints/samples-upload.md` |
@@ -344,10 +346,10 @@ the user's wording against the `name` column, then use that row's `identifier`.
 
 | User says | Call this first | Then filter with |
 |---|---|---|
-| a pipeline by name | `/pipelines` | the matched `id` |
+| a pipeline by name | `/v2/pipelines` | the matched `id` |
 | an organism ("human") | `/v2/organisms` — match `name` or `latin_name` | `--param organism=<id>` — the `id`, never the user's word, which the search silently ignores |
 | a sample type ("CLIP", "RNA-Seq") | `/v2/sample-types` | `--param sample_types=<identifier>` |
-| a data type | `/data/types` | `--param data_types=<identifier>` |
+| a data type | `/v2/data-types` | the `data_type` filter on `/v2/data`, as `GET /v2/reference/data` describes it |
 | any other domain attribute (tissue, treatment, target…) | `/v2/metadata-attributes` — find the row whose `name` matches the user's wording, take its `identifier` | `--param "<identifier>=<value>"` |
 | the legal values of an attribute with `has_options` | `/v2/metadata-attributes/<identifier>/options` (paged; `--param value=<substring>` narrows) | `--param "<identifier>=<value>"` |
 

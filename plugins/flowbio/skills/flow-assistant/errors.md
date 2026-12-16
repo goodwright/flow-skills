@@ -33,7 +33,7 @@ under `problem`, and its entries are `{parameter | pointer, code, detail}`:
 | `status_code` | Meaning | What to do |
 |---|---|---|
 | 400 | Wrong filter/type/value, a non-integer `page`/`count`, `count > 100`, or an ISO date where a Unix timestamp is required | Fix each field `errors` names, using a valid value from the endpoint file. |
-| 500 on `/projects/search` or `/data/<id>/contents` | An ISO date in `created_gt`/`created_lt`, or a non-integer `position`: these two are not validated, so they fail as a server error | Fix the value as the endpoint file states it. |
+| 500 on `/projects/search` | An ISO date in `created_gt`/`created_lt`: it is not validated, so it fails as a server error | Fix the value as the endpoint file states it. |
 | 422 | A `/v2/…` parameter or body is invalid (`validation_error`) | Fix each entry `errors` names, using the parameter or body as the reference states it. |
 | 422 with an entry coded `refused_field` | The write sent a field the API never changes for this skill: visibility, ownership, or a sample's project | Do not retry it, and do not look for another way to make the change. Tell the user the entry's `detail` verbatim: it says why, and that they can make the change in the Flow web app. |
 | 401 / 403 | Auth missing, expired, or insufficient | Report it, then give the authentication guidance ("Authentication" in `SKILL.md`). Do not silently retry anonymously. |

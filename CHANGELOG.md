@@ -6,6 +6,16 @@ follow [Semantic Versioning](https://semver.org/).
 The canonical version is `plugins/flowbio/.claude-plugin/plugin.json#version`.
 Bump it on every release.
 
+## [0.25.0] — 2026-12-16
+
+- **Pipelines, data types and file contents come from Flow's v2 API.** The
+  skill finds a pipeline and its versions in one call, and learns how from
+  the API's own pipelines reference. It reads data types and a text file's
+  contents through v2 as well, where the reference describes them.
+- **Claude can find an organism's reference genomes**, such as GRCh38, when
+  you name one for a pipeline run. It can't fill a run's inputs from a
+  genome's files yet, and says so instead of guessing.
+
 ## [0.24.0] — 2026-11-18
 
 - **CLIP barcodes are curated per replicate.** The curation skill reads each

@@ -101,7 +101,7 @@ executions broadly ("which executions failed last week?",
 ## Discovery patterns
 
 - "Executions of the rna-seq pipeline" — find the pipeline pk from
-  `/pipelines`, then `/executions/search?pipeline=<pk>`.
+  `/v2/pipelines`, then `/executions/search?pipeline=<pk>`.
 - "Failed executions last week" — `/executions/search?status=ERROR&created_gt=<Unix time a week ago>`.
   Compute it when asked: `date -v-7d +%s` (macOS) or `date -d '7 days ago' +%s` (Linux).
 - "Which of my runs are still running?" — `/executions/search?owned=true&status=-`

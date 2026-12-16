@@ -81,8 +81,6 @@ the token must never appear in the agent's transcript.
 
 In-scope endpoints (all `GET`):
 
-- `GET /pipelines`
-- `GET /pipelines/<id>` — single-pipeline detail (versions list)
 - `GET /pipelines/versions/<id>` — pipeline-version detail (run schema)
 - `GET /samples/search`
 - `GET /samples/<id>` — single-sample detail (full metadata bag, inlined filesets)
@@ -100,9 +98,10 @@ In-scope endpoints (all `GET`):
   - `GET /v2/sample-types` — the sample types
   - `GET /v2/metadata-attributes` — the metadata attributes, which types they apply to, and their rules
   - `GET /v2/metadata-attributes/<identifier>/options` — the values one attribute takes
-  - `GET /v2/organisms`, `GET /v2/organisms/<id>` — the organisms, and one organism's detail
-- `GET /data/<id>/contents`
-- `GET /data/types`
+  - `GET /v2/organisms`, `GET /v2/organisms/<id>` — the organisms, and one organism's detail with its reference genomes
+  - `GET /v2/pipelines` — the pipelines by category, with their versions
+  - `GET /v2/data/<id>/contents` — a text file's contents
+  - `GET /v2/data-types` — the data types
 - `GET /executions/search`
 - `GET /executions/<id>` — single-execution detail (poll a run, drill into a run)
 - `GET /downloads/<data_id>/<filename>` — direct single-file download
